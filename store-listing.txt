@@ -1,0 +1,37 @@
+TITLE
+Tenhive
+
+SHORT DESCRIPTION
+Connect numbers that add up to 10 through the open paths of a honeycomb maze.
+
+DESCRIPTION
+Tenhive is a relaxing number puzzle set inside a honeycomb maze. Find two numbers that add up to 10, then connect them. The catch is that they need an open path between them. Walls and other numbers block the way, so the order you clear them in matters.
+
+Every match opens new space on the board. Clear all the numbers to finish the puzzle, and finish five puzzles to unlock the next stage. The first boards are quick and gentle. Later ones are bigger, with tighter paths that make you plan ahead.
+
+You have 3 lives per stage, and a wrong or blocked connection costs one. There is no time limit, so take a moment to look before you connect.
+
+FEATURES
+- Simple rule: make 10
+- Honeycomb mazes that open up as you clear them
+- Endless stages with five puzzles each
+- Difficulty that rises from Very easy to Grandmaster
+- Shuffle when you need a fresh look at the board
+- Plays with a mouse or on a touchscreen
+
+HOW TO PLAY
+1. Find two numbers that add up to 10, such as 6 and 4, or 5 and 5.
+2. Check that there is an open path between them.
+3. Connect them to clear both from the board.
+4. Clear every number to complete the puzzle.
+
+CONTROLS
+Mouse: drag from one number to another, or click one and then the other.
+Touch: drag from one number to another, or tap one and then the other.
+Esc: pause.
+
+SUGGESTED CATEGORY
+Puzzle
+
+SUGGESTED TAGS
+Number, Math, Puzzle, Brain, Logic, Relaxing, Maze
