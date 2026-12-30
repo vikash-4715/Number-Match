@@ -23,7 +23,8 @@ const GameBoard = (() => {
   }
 
   /**
-   * Builds a board inside `host`. Call update(session, event) after every change.
+   * Builds a board inside `host`. Call update(session, event, coached) after every change;
+   * `coached` lists cells to highlight.
    * onConnect(a, b) fires when the player joins two numbers; onPick when one is picked up.
    */
   function create(host, board, { onConnect, onPick }) {
@@ -38,6 +39,7 @@ const GameBoard = (() => {
       <svg class="board" role="group" aria-label="Puzzle board"
         viewBox="${b.minX - px} ${b.minY - py} ${b.maxX - b.minX + px * 2} ${b.maxY - b.minY + py * 2}">
         <g data-layer="lit"></g>
+        <g data-layer="coach"></g>
         ${wallsMarkup(board)}
         <polyline class="link" data-layer="preview"/>
         <g class="numbers" data-layer="numbers">
@@ -52,8 +54,8 @@ const GameBoard = (() => {
 
     const svg = host.querySelector('svg');
     const layer = (name) => svg.querySelector(`[data-layer="${name}"]`);
-    const [lit, preview, numbers, fx, ghost] =
-      ['lit', 'preview', 'numbers', 'fx', 'ghost'].map(layer);
+    const [lit, coach, preview, numbers, fx, ghost] =
+      ['lit', 'coach', 'preview', 'numbers', 'fx', 'ghost'].map(layer);
     const cellNodes = [...numbers.children];
 
     let values = [];
@@ -61,6 +63,7 @@ const GameBoard = (() => {
     let hover = null;
     let drag = null; // { from, selected: what was selected before this press, pointer }
     let shownEvent = 0;
+    let shownMarks = '';
     let effectTimer;
 
     // ---------- Drawing ----------
@@ -216,13 +219,15 @@ const GameBoard = (() => {
     });
 
     return {
-      update(session, event) {
+      update(session, event, coached = []) {
         if (session.values !== values) {
           values = session.values;
           selected = null;
           drawNumbers();
           drawSelection();
         }
+        const marks = coached.map((i) => `<polygon class="cell-coach" points="${hexPoints(centers[i])}"/>`).join('');
+        if (marks !== shownMarks) coach.innerHTML = shownMarks = marks;
         const id = event?.id ?? 0;
         if (id !== shownEvent) {
           shownEvent = id;

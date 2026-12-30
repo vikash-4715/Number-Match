@@ -12,6 +12,8 @@
   let adPlaying = false;
   let adNote = '';
   let adsOff = false; // True once the platform says this session has no ads.
+  let frozen = false; // True while the platform has paused the game.
+  const rules = Crazy.rules ?? {}; // Extra requirements of the site the game runs on.
 
   // ---------- Small pieces ----------
 
@@ -49,7 +51,8 @@
     const before = state;
     state = NM.reducer(state, action);
     if (state === before) return;
-    if (state.save !== before.save) NM.storeSave(state.save);
+    if (state.save !== before.save && !(rules.skipTickSaves && action.type === 'tick')) NM.storeSave(state.save);
+    reportLevel(action.type === 'replayStage' ? null : before.save.session, state.save.session);
     if (state.save.settings !== before.save.settings) GameAudio.configureAudio(state.save.settings);
     if (state.event && state.event !== before.event) GameAudio.playSound(state.event.type);
     const { session } = state.save;
@@ -60,6 +63,37 @@
     }
     render();
   }
+
+  /** Tells the site when a puzzle starts, pauses, resumes and ends. */
+  function reportLevel(old, now) {
+    if (!Crazy.level || !now) return;
+    const fresh = !old || old.stage !== now.stage || old.puzzle !== now.puzzle || old.status === 'complete';
+    if (fresh) Crazy.level('started', now);
+    else if (old.status !== now.status) {
+      const what = { playing: 'resumed', paused: 'paused', complete: 'completed', gameover: 'failed' }[now.status];
+      if (what) Crazy.level(what, now);
+    }
+    if (now.status === 'complete' && now.puzzle === PUZZLES_PER_STAGE) setRevived(0);
+  }
+
+  /** Where only one revive is allowed, this remembers the stage it was used on. */
+  const REVIVED_KEY = 'tenhive:revived';
+  const setRevived = (stage) => { if (rules.oneRevive) Crazy.setItem(REVIVED_KEY, String(stage)); };
+  const canRevive = () => !adsOff && !(rules.oneRevive && Number(Crazy.getItem(REVIVED_KEY)) === state.save.session.stage);
+
+  /** Runs `next` after an ad break, on sites that have them. */
+  const afterBreak = (next) => async () => {
+    if (adPlaying) return;
+    if (Crazy.adBreak) {
+      adPlaying = true;
+      app.inert = true;
+      render();
+      await Crazy.adBreak();
+      adPlaying = false;
+      app.inert = false;
+    }
+    next();
+  };
 
   function openPuzzle(stage, puzzle) {
     adNote = '';
@@ -105,7 +139,10 @@
 
   const watchAd = () => playAd(
     { name: 'restore-lives', reward: 'Collect 3 lives' },
-    () => ({ type: 'adReward' }),
+    () => {
+      setRevived(state.save.session.stage);
+      return { type: 'adReward' };
+    },
     'The ad was closed early, so no lives were restored.',
     'No ad is available right now. Try again in a moment, or replay the stage.',
     () => {
@@ -136,6 +173,7 @@
 
   const ACTIONS = {
     play: () => openPuzzle(state.save.current.stage, state.save.current.puzzle),
+    next: afterBreak(() => openPuzzle(state.save.current.stage, state.save.current.puzzle)),
     open: (el) => openPuzzle(Number(el.dataset.stage), Number(el.dataset.puzzle)),
     home: () => goTo('home'),
     stages: () => goTo('stages'),
@@ -144,14 +182,15 @@
     erase: () => setOverlay('erase'),
     restart: () => setOverlay('restart'),
     close: () => setOverlay(null),
-    eraseNow: () => { overlay = null; dispatch({ type: 'resetAll' }); render(); },
+    eraseNow: () => { overlay = null; setRevived(0); dispatch({ type: 'resetAll' }); render(); },
     restartNow: () => { overlay = null; adNote = ''; dispatch({ type: 'restartPuzzle' }); render(); },
     toggleSound: () => dispatch({ type: 'settings', settings: { sound: !state.save.settings.sound } }),
     shuffle: () => setOverlay('shuffle'),
     shuffleWithAd,
     pause: () => dispatch({ type: 'pause' }),
     resume: () => dispatch({ type: 'resume' }),
-    replayStage: () => { adNote = ''; dispatch({ type: 'replayStage' }); },
+    replayStage: afterBreak(() => { adNote = ''; setRevived(0); dispatch({ type: 'replayStage' }); render(); }),
+    shuffleFree: () => shuffleNow(),
     watchAd,
   };
 
@@ -263,6 +302,19 @@
     }
   }
 
+  /** Shows a new player their first two matches on the very first board. */
+  function coach({ stage, puzzle, status, values, solution }) {
+    if (!rules.coach || stage !== 1 || puzzle !== 1 || status !== 'playing' || state.save.unlocked > 1) return null;
+    const matched = values.filter((n) => n === null).length / 2;
+    if (matched >= 2) return null;
+    const moves = NM.findMoves(NM.getPuzzle(1, 1).board, values);
+    const same = (p, q) => p.includes(q[0]) && p.includes(q[1]);
+    const pair = solution.find((s) => moves.some((m) => same(m, s))) ?? moves[0];
+    if (!pair) return null;
+    const [a, b] = pair.map((i) => values[i]);
+    return { pair, text: matched ? `Nice! Cleared cells open new paths. Now join ${a} and ${b}.` : `Drag from ${a} to ${b} to make 10.` };
+  }
+
   function buildGame() {
     const { stage, puzzle } = state.save.session;
     const tool = (action, label) =>
@@ -301,12 +353,13 @@
     return () => {
       const { save, event } = state;
       const { session } = save;
+      const coaching = coach(session);
       setHearts(app, stageRecord(save, stage).lives);
       setText('[data-score]', session.points);
       setText('[data-time]', formatTime(session.seconds));
       setText('[data-left]', session.values.filter((n) => n !== null).length);
-      setText('.game__note', session.status === 'playing' && adNote ? adNote : describe(event));
-      board.update(session, event);
+      setText('.game__note', session.status === 'playing' && adNote ? adNote : describe(event) || coaching?.text || '');
+      board.update(session, event, coaching?.pair);
     };
   }
 
@@ -335,7 +388,7 @@
             ['Stage score', NM.stageScore(record)], ['Total score', NM.totalScore(save)],
             ['Time', formatTime(sum('seconds'))], ['Mistakes', sum('mistakes')],
           ])}
-          ${button('play', 'Continue')}${button('stages', 'All stages', 'btn--light')}`,
+          ${button('next', 'Continue')}${button('stages', 'All stages', 'btn--light')}`,
       };
     }
     return {
@@ -344,7 +397,7 @@
       body: `<div class="burst" aria-hidden="true"><span>10</span></div>
         <p>${mistakes === 0 ? 'Cleared with no mistakes.' : 'Every number is matched.'}</p>
         ${stats([['Puzzle score', points], ['Total score', NM.totalScore(save)], ['Time', formatTime(seconds)]])}
-        ${button('play', 'Next puzzle')}${button('stages', 'All stages', 'btn--light')}`,
+        ${button('next', 'Next puzzle')}${button('stages', 'All stages', 'btn--light')}`,
     };
   }
 
@@ -401,9 +454,9 @@
     stuck: () => ({
       title: 'No way through',
       late: !adNote,
-      body: `<p>The numbers left can't all be matched from here. ${adsOff ? 'Shuffle' : 'Watch an ad to shuffle'} them, or restart the puzzle.</p>
+      body: `<p>The numbers left can't all be matched from here. ${adsOff || rules.freeRescue ? 'Shuffle' : 'Watch an ad to shuffle'} them, or restart the puzzle.</p>
         ${adNote ? `<p class="notice" role="alert">${adNote}</p>` : ''}
-        ${shuffleButton()}${button('restartNow', 'Restart puzzle')}`,
+        ${rules.freeRescue ? button('shuffleFree', 'Shuffle') : shuffleButton()}${button('restartNow', 'Restart puzzle')}`,
     }),
     shuffle: () => ({
       title: 'Shuffle the numbers?',
@@ -415,9 +468,9 @@
       title: 'Game over',
       late: !adNote,
       body: `${hearts()}
-        <p>You're out of lives. ${adsOff ? 'Replay' : 'Watch an ad to get 3 back and keep this board, or replay'} stage ${state.save.session.stage} from puzzle 1.</p>
+        <p>You're out of lives. ${!canRevive() ? 'Replay' : 'Watch an ad to get 3 back and keep this board, or replay'} stage ${state.save.session.stage} from puzzle 1.</p>
         ${adNote ? `<p class="notice" role="alert">${adNote}</p>` : ''}
-        ${adsOff ? '' : adButton('watchAd', 'Watch ad &amp; continue')}${button('replayStage', 'Replay stage')}
+        ${!canRevive() ? '' : adButton('watchAd', 'Watch ad &amp; continue')}${button('replayStage', 'Replay stage')}
         ${button('home', 'Home', 'btn--text')}`,
     }),
     complete: completeDialog,
@@ -451,7 +504,7 @@
     if (name === 'gameover') setHearts(dialog, 0);
     dialog.addEventListener('cancel', (e) => e.preventDefault());
     dialog.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || rules.noEscape) return;
       e.preventDefault();
       e.stopPropagation();
       if (escape) ACTIONS[escape]();
@@ -496,16 +549,28 @@
     if (setting === 'sound') dialog.querySelector('[data-setting="music"]').disabled = !e.target.checked;
   });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && screen === 'game' && !adPlaying && !wantedDialog()) dispatch({ type: 'pause' });
+    if (!rules.noEscape && e.key === 'Escape' && screen === 'game' && !adPlaying && !wantedDialog()) dispatch({ type: 'pause' });
   });
   setInterval(() => {
-    if (screen === 'game' && !document.hidden && !adPlaying && !wantedDialog()) dispatch({ type: 'tick' });
+    if (screen === 'game' && !document.hidden && !frozen && !adPlaying && !wantedDialog()) dispatch({ type: 'tick' });
   }, 1000);
+
+  if (rules.skipTickSaves) {
+    document.addEventListener('visibilitychange', () => { if (document.hidden) NM.storeSave(state.save); });
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  /** The site can pause everything, for example during an ad or when the player switches tabs. */
+  Crazy.onPause = (paused) => {
+    frozen = paused;
+    document.body.inert = paused;
+  };
 
   // Saves may live in the player's CrazyGames account, so wait for the SDK before reading them.
   app.innerHTML = '<p class="loading">Loading…</p>';
   Crazy.init().then(() => {
     state = { save: NM.loadSave(), event: null };
+    adsOff = Crazy.adsOff?.() ?? false;
+    if (rules.musicOn && Crazy.getItem('number-match:save') === null) state.save.settings.music = true;
     GameAudio.configureAudio(state.save.settings);
     render();
     Crazy.loaded();

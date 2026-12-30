@@ -1,0 +1,71 @@
+/* Playgama: the page itself never scrolls; the stage list scrolls inside the game. */
+html, body { height: 100%; overflow: hidden; -webkit-touch-callout: none; }
+.home, .loading { height: 100dvh; min-height: 0; }
+.stages { height: 100dvh; overflow-y: auto; overscroll-behavior: contain; }
+.cell-coach { fill: #ffe39a; animation: coach 1.4s ease-in-out infinite alternate; }
+@keyframes coach { from { opacity: .45; } to { opacity: 1; } }
+
+/* Very short windows, such as a small embedded player: sizes follow the height so nothing is cut off. */
+@media (orientation: landscape) and (max-height: 345px) {
+  .home { padding: 0; }
+  .home__band { gap: 3vh; padding: 5vh 8px; }
+  .home__band h1 { font-size: min(13vh, 6vw); }
+  .home__band p { font-size: min(7vh, 3.2vw); white-space: nowrap; }
+  .logo { width: min(26vh, 11vw); }
+  .home__panel { width: min(300px, 46%); padding: 3vh; gap: 2.2vh; border-width: 5px; border-radius: 9vh; }
+  .home__row { gap: 2.2vh; }
+  .home .btn { min-height: 0; padding: 1.8vh 10px; font-size: 5.6vh; border-width: 2px; }
+  .home .btn--big { font-size: 8vh; }
+  .home .btn--big small { font-size: 5vh; }
+  .home .btn--icon { width: 17vh; padding: 0; }
+  .home .btn--icon .icon { width: 7vh; height: 7vh; }
+  .home__score { font-size: 5vh; }
+  .game__title { padding: 3px 10px; }
+  .game__band { padding: 2px 8px 3px; font-size: 12px; }
+  .game__goal { font-size: 17px; }
+  .game__stats { padding-top: 2px; gap: 8px; }
+  .game__stats dt { font-size: 12px; }
+  .game__stats dd { font-size: 14px; }
+  .game__note { font-size: 12px; min-height: 0; }
+  .game__foot { padding-bottom: 6px; }
+  .tools button { padding-block: 3px; }
+  dialog { padding: 12px 16px; border-width: 5px; border-radius: 22px; max-height: calc(100dvh - 12px); }
+  .modal h2 { font-size: 20px; margin-bottom: 4px; }
+  .modal p { font-size: 14px; line-height: 1.35; margin-bottom: 8px; }
+  .modal .btn { min-height: 38px; padding-block: 5px; font-size: 15px; }
+  .modal .btn + .btn { margin-top: 6px; }
+  .modal .burst { display: none; }
+  .modal .stats { margin-bottom: 6px; }
+  .modal .stats div { padding-block: 2px; font-size: 14px; }
+}
+@media (orientation: landscape) and (max-height: 240px) {
+  dialog { padding: 6px 14px 8px; }
+  .modal h2 { font-size: 17px; }
+  .modal .btn { min-height: 31px; padding-block: 2px; font-size: 14px; border-width: 2px; }
+  .modal .btn + .btn { margin-top: 5px; }
+}
+@media (orientation: portrait) and (max-height: 580px) {
+  .home { padding: 2vh 0; gap: 2.5vh; }
+  .home__band { padding: 1.5vh 12px; }
+  .home__band h1 { font-size: min(7vh, 9vw); }
+  .home__band p { font-size: min(4vh, 5vw); }
+  .logo { width: 13vh; }
+  .home__panel { padding: 2.6vh; gap: 1.6vh; border-width: 5px; border-radius: 6vh; }
+  .home .btn { min-height: 0; padding: 1.5vh 12px; font-size: 3.7vh; border-width: 2px; }
+  .home .btn--big { font-size: 5vh; }
+  .home .btn--big small { font-size: 3.2vh; }
+  .home .btn--icon { width: 11vh; padding: 0; }
+  .home .btn--icon .icon { width: 5vh; height: 5vh; }
+  .home__score { font-size: 3.4vh; }
+}
+@media (orientation: portrait) and (max-height: 400px) {
+  .game__title { padding: 3px 12px; }
+  .game__goal { font-size: 18px; }
+  .game__band { padding: 3px 8px; font-size: 12px; }
+  .game__stats { padding-top: 3px; }
+  .tools button { padding-block: 3px; }
+  .game__foot { padding-bottom: 6px; }
+  dialog { padding: 10px 14px; border-width: 5px; }
+  .modal h2 { font-size: 20px; margin-bottom: 4px; }
+  .modal .btn { min-height: 40px; padding-block: 5px; }
+}
